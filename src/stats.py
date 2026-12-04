@@ -202,8 +202,13 @@ def tune(cfg, data: dict) -> list[str]:
     sel = _recent(data, 28)
     if len(_mature(sel)) < MIN_SAMPLES * 2:
         return []
-    overall = statistics.median(_views(e) for e in _mature(sel).values()) or 1.0
+    overall = statistics.median(_views(e) for e in _mature(sel).values())
     t = {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes")}
+    if not overall:
+        # most videos have no views yet (a new page: Facebook shows its reels to almost no one):
+        # nothing to learn from, and dividing by a made-up 1 put every group at x0.5 (Nov 28)
+        write_json(TUNING, t | {"note": "no views to compare yet: weights left as in config.yaml"})
+        return []
     changes = []
     for key, name in (("theme", "theme_weights"), ("reciter", "reciter_weights"), ("category", "category_weights"),
                       ("window", "window_weights")):
@@ -218,8 +223,8 @@ def tune(cfg, data: dict) -> list[str]:
         t[name] = mult
     clips = {k: e for k, e in sel.items() if e["meta"].get("kind") == "clip"}     # looks: clips vs clips
     if len(_mature(clips)) >= MIN_SAMPLES * 2:
-        c_overall = statistics.median(_views(e) for e in _mature(clips).values()) or 1.0
-        for key, name in LOOK_TUNING:
+        c_overall = statistics.median(_views(e) for e in _mature(clips).values())
+        for key, name in LOOK_TUNING if c_overall else ():
             mult = {}
             for k, med, cnt in groups(clips, key):
                 if cnt < MIN_SAMPLES:

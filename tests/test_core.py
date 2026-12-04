@@ -593,3 +593,14 @@ def test_a_platform_that_refused_today_is_not_tried_again(tmp_path, monkeypatch)
     assert not buffer.is_daily_limit("video too short")
     buffer.mark_day_full("tiktok", date(2026, 12, 4))
     assert buffer.day_full("tiktok", date(2026, 12, 4)) and not buffer.day_full("tiktok", date(2026, 12, 5))
+
+
+def test_no_views_means_no_tuning(tmp_path, monkeypatch):
+    """With every video at 0 views (a new page), tuning once put every theme / reciter at x0.5."""
+    from src import stats
+    monkeypatch.setattr(stats, "TUNING", tmp_path / "t.json")
+    meta = {"posted": "2026-11-20T10:00+02:00", "theme": "دعاء", "reciter": "husary", "kind": "quran"}
+    data = {f"q-{i}": {"meta": meta, "platforms": {"facebook": {"views": 0}}} for i in range(20)}
+    monkeypatch.setattr(stats, "_recent", lambda d, days: d)
+    assert stats.tune({}, data) == []
+    assert "reciter_weights" not in json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))
