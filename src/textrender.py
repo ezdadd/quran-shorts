@@ -186,7 +186,7 @@ class TextRenderer:
              "open": open_bracket, "close": close_bracket, "attach": attach_marks, "weight": weight}
         info = self._page.evaluate("p => layoutAyah(p)", p)
         if info["overflow"]:
-            log.warning("ayah text overflows max height even at %spx", info["size"])
+            log.debug("ayah text overflows max height even at %spx", info["size"])   # callers split it
         return info
 
     def state(self, info: dict, *, up_to_line: int | None = None, word: int | None = None) -> Layer:

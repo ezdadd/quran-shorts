@@ -90,6 +90,19 @@ jobs:
           path: .cache/hf
           key: whisper-large-v3-turbo
 
+      # the screen scenes (Pixabay, ~170 MB) kept between runs: fetching them for every clip got
+      # Pixabay's "too many requests" (429) and a failed clip (Dec 3). A new copy once a week at most.
+      - name: Week (cache key)
+        id: week
+        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache screen scenes
+        uses: actions/cache@v4
+        with:
+          path: .cache/screens
+          key: screens-${{ hashFiles('data/screens.json') }}-${{ steps.week.outputs.w }}
+          restore-keys: screens-
+
       - name: Make the clip and send it for review
         env:
           REQ: ${{ inputs.req }}     # via env, never pasted into the shell command
@@ -102,9 +115,15 @@ jobs:
         run: |
           bash tools/state.sh save "clip: $(TZ=Africa/Cairo date '+%F %H:%M')"
 
+      # a video you shared is made again by the poller if its job dies (telegram.lost_shares), and you
+      # hear only if that fails too: no alert for the first failure
       - name: Alert on failure
         if: failure()
+        env:
+          REQ: ${{ inputs.req }}
         run: >
-          python -c "from src.util import load_config; load_config();
+          python -c "import json, os; from src.util import load_config; load_config();
           from src.publish.notify import send;
+          req = json.loads(os.environ['REQ']);
+          req.get('full') and req.get('msg_id') or
           send('مقطع اللينك فشل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}')"

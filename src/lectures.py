@@ -236,6 +236,28 @@ SUB_FONT = "NotoNaskhArabic[wght].ttf"
 QURAN_FONT = "ScheherazadeNew-Bold.ttf"
 
 
+def _halves(seg: dict) -> list[dict]:
+    """A line too long for the screen as two lines in a row over the same time, words in order and
+    unchanged (an ayah stays verbatim, just shown in two parts)."""
+    if seg["type"] == "quran" or seg["text"].strip() != " ".join(w["w"] for w in seg["words"]):
+        words = seg["words"] if seg["type"] == "quran" else seg["text"].split()
+        k = len(words) // 2
+        mid = seg["start"] + (seg["end"] - seg["start"]) * k / len(words)
+        a, b = dict(seg, end=mid), dict(seg, start=mid)
+        if seg["type"] == "quran":         # one pair of ﴿ ﴾ around the whole ayah, not around each part
+            a["words"], b["words"] = words[:k], words[k:]
+            a["close"], b["open"] = False, False
+        else:                          # your edited text: split by words, time shared by word count
+            a["text"], b["text"] = " ".join(words[:k]), " ".join(words[k:])
+            a["words"], b["words"] = [], []     # (only "edited" is checked from here on)
+        return [a, b]
+    ws = seg["words"]
+    k = len(ws) // 2
+    a = dict(seg, words=ws[:k], end=ws[k]["s"], text=" ".join(w["w"] for w in ws[:k]))
+    b = dict(seg, words=ws[k:], start=ws[k]["s"], text=" ".join(w["w"] for w in ws[k:]))
+    return [a, b]
+
+
 def text_frames(tr: TextRenderer, cfg, segs: list[dict], center_y: int, total: float,
                 sub: dict | None = None, style: str = "band", label_font: str = "Amiri-Regular.ttf") -> list[Frame]:
     """sub = the subtitle font entry from templates.sub_fonts ({file, size, css_weight})."""
@@ -243,11 +265,17 @@ def text_frames(tr: TextRenderer, cfg, segs: list[dict], center_y: int, total: f
     frames: list[Frame] = []
     kw = dict(color="#FFFFFF", accent="#F2D27A", center_y=center_y, max_h=330, min_size=52,
               open_bracket=False, close_bracket=False)
-    for seg in segs:
+    todo = list(segs)
+    while todo:
+        seg = todo.pop(0)
         if seg["type"] == "quran":
             tr.use_fonts(QURAN_FONT, label_font=label_font)
             info = tr.layout_ayah(seg["words"], None, style=style, size=68, **{**kw, "color": "#F2D27A",
-                                  "open_bracket": True, "close_bracket": True, "max_h": 420})
+                                  "open_bracket": seg.get("open", True),
+                                  "close_bracket": seg.get("close", True), "max_h": 420})
+            if info.get("overflow") and len(seg["words"]) >= 4:
+                todo[:0] = _halves(seg)     # too long for one screen even at the smallest size
+                continue
             fr = Frame(tr.state(info).image, seg["start"], seg["end"] + 0.3)
             fr.fade_in = fr.fade_out = True
             frames.append(fr)
@@ -257,6 +285,9 @@ def text_frames(tr: TextRenderer, cfg, segs: list[dict], center_y: int, total: f
         disp = seg["text"].split() if edited else [w["w"] for w in seg["words"]]
         info = tr.layout_ayah(disp, None, style=style, size=sub.get("size", 70),
                               weight=sub.get("css_weight", 400), **kw)
+        if info.get("overflow") and len(disp) >= 4:
+            todo[:0] = _halves(seg)         # it ran past the band: two screens one after the other
+            continue
         if edited:   # user changed the text: show the line whole for its duration
             frames.append(Frame(tr.state(info).image, seg["start"], seg["end"]))
             continue

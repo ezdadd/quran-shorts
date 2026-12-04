@@ -571,3 +571,14 @@ def test_youtube_daily_limit_counts_each_video_once(tmp_path, monkeypatch):
     _rec(tmp_path, "output/2026-11-28/q-2.json", id="q-2",
          published={"youtube": {"status": "skipped", "due": "2026-11-28T22:00:00+02:00"}})
     assert runner._posts_per_day(ZoneInfo("Africa/Cairo")) == {("youtube", date(2026, 11, 28)): 2}
+
+
+def test_too_long_line_splits_in_order_and_keeps_every_word():
+    from src.lectures import _halves
+    words = [{"w": f"w{i}", "s": i, "e": i + 0.9} for i in range(6)]
+    a, b = _halves({"type": "speech", "start": 0, "end": 6, "text": " ".join(w["w"] for w in words), "words": words})
+    assert (a["text"], b["text"], a["end"], b["start"]) == ("w0 w1 w2", "w3 w4 w5", 3, 3)
+    q = {"type": "quran", "start": 10, "end": 18, "words": ["a", "b", "c", "d"]}
+    a, b = _halves(q)
+    assert a["words"] + b["words"] == q["words"] and a["end"] == b["start"] == 14     # verbatim, in order
+    assert a.get("open", True) and not a["close"] and not b["open"] and b.get("close", True)
