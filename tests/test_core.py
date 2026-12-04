@@ -582,3 +582,14 @@ def test_too_long_line_splits_in_order_and_keeps_every_word():
     a, b = _halves(q)
     assert a["words"] + b["words"] == q["words"] and a["end"] == b["start"] == 14     # verbatim, in order
     assert a.get("open", True) and not a["close"] and not b["open"] and b.get("close", True)
+
+
+def test_a_platform_that_refused_today_is_not_tried_again(tmp_path, monkeypatch):
+    from datetime import date
+    from src.publish import buffer
+    monkeypatch.setattr(buffer, "LIMITS", tmp_path / "lim.json")
+    assert buffer.is_daily_limit("TikTok has detected a large number of posts published through the API")
+    assert buffer.is_daily_limit("The daily posting limit for this channel has been reached!")
+    assert not buffer.is_daily_limit("video too short")
+    buffer.mark_day_full("tiktok", date(2026, 12, 4))
+    assert buffer.day_full("tiktok", date(2026, 12, 4)) and not buffer.day_full("tiktok", date(2026, 12, 5))

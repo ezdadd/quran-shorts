@@ -295,12 +295,11 @@ def publish_day(cfg, day: date, dry_run: bool, rng: random.Random) -> dict:
                     if pl not in chans or not (r.get("hosting") or {}).get("url"):
                         continue
                     d = when[pl].astimezone(tz).date()
-                    if pl in caps and used.get((pl, d), 0) >= int(caps[pl]):
-                        # the channel's own daily maximum (YouTube via Buffer: 2): marked, so it is
-                        # never tried again — each refused try cost a request and an alert
-                        pub[pl] = {"status": "skipped", "reason": f"{pl} daily limit {caps[pl]}",
-                                   "due": when[pl].isoformat()}
-                        log.info("%s %s: %s already has %s posts that day — skipped", r["id"], pl, d, caps[pl])
+                    if pl in caps and used.get((pl, d), 0) >= int(caps[pl]) or buffer.day_full(pl, d):
+                        # the platform's own daily maximum (publishing.daily_limits, or it refused one
+                        # today already): marked, never tried — each refused try cost a request and an alert
+                        pub[pl] = {"status": "skipped", "reason": f"{pl} daily limit", "due": when[pl].isoformat()}
+                        log.info("%s %s: %s is full that day — skipped", r["id"], pl, d)
                         write_json(rec_path, r)
                         continue
                     post = buffer.schedule_video(chans[pl], r["hosting"]["url"], caption, when[pl],
@@ -310,8 +309,9 @@ def publish_day(cfg, day: date, dry_run: bool, rng: random.Random) -> dict:
                     used[(pl, d)] = used.get((pl, d), 0) + 1
                 scheduled += 1
             except Exception as e:
-                if "maximum number of posts" in str(e):     # Buffer's count disagrees with ours: same as above
+                if buffer.is_daily_limit(str(e)):     # the platform's count disagrees with ours: same as above
                     pub[pl] = {"status": "skipped", "reason": str(e)[:120], "due": when[pl].isoformat()}
+                    buffer.mark_day_full(pl, when[pl].astimezone(tz).date())
                     log.info("%s %s: daily maximum reached — skipped", r["id"], pl)
                 else:
                     errors.append(f"{r['id']} {pl}: {e}")

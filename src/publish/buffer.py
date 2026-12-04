@@ -61,6 +61,25 @@ def blocked_until() -> float:
     return t if t > time.time() else 0.0
 
 
+# a platform's own "too many posts today" refusals (said when scheduling, or when the post goes out)
+DAILY_LIMIT_WORDS = ("maximum number of posts", "daily posting limit", "large number of posts")
+
+
+def is_daily_limit(message: str) -> bool:
+    return any(w in message.lower() for w in DAILY_LIMIT_WORDS)
+
+
+def day_full(platform: str, day) -> bool:
+    """The platform refused a post for this day already: no more tries that day."""
+    return (read_json(LIMITS, {}).get("full") or {}).get(platform) == day.isoformat()
+
+
+def mark_day_full(platform: str, day) -> None:
+    lim = read_json(LIMITS, {})
+    lim.setdefault("full", {})[platform] = day.isoformat()
+    write_json(LIMITS, lim)
+
+
 def daily_essential() -> int:
     """Requests a day kept for scheduling posts: every video a day can bring x each Buffer channel
     (+ a few for looking the channels up). The rest (stats) only uses what is left over."""

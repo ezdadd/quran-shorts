@@ -130,6 +130,7 @@ def _facebook_metrics(cfg, video_id: str) -> dict | None:
 
 
 def collect(cfg) -> int:
+    from .publish import buffer
     data = read_json(PATH, {})
     now = datetime.now(timezone.utc)
     n = 0
@@ -143,7 +144,6 @@ def collect(cfg) -> int:
                 continue
             reads = 0
             if pl != "facebook" and info.get("post_id"):
-                from .publish import buffer
                 reads = sum(now - due >= timedelta(days=d) for d in BUFFER_READS_AT)
                 if reads <= ((e.get("platforms") or {}).get(pl) or {}).get("reads", 0) or not buffer.spare():
                     continue
@@ -153,7 +153,7 @@ def collect(cfg) -> int:
             except Exception as ex:
                 log.warning("%s %s: %s", r["id"], pl, ex)
                 continue
-            if m is not None and "_error" in m:
+            if m is not None and "_error" in m and not buffer.is_daily_limit(m["_error"]):
                 failed.append(f"{r['id']} {PLATFORM_AR.get(pl, pl)}: {m['_error'][:120]}")
             if m is not None:
                 e.setdefault("platforms", {})[pl] = m | {"at": now.isoformat(timespec="minutes")} | \
