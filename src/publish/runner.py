@@ -242,7 +242,7 @@ def publish_day(cfg, day: date, dry_run: bool, rng: random.Random) -> dict:
         # the file itself is only needed to upload it (Facebook, or not hosted yet): Buffer and the
         # manual link use the hosted URL, and every fetch from Cloudinary eats its monthly bandwidth
         # still on Cloudinary while GitHub hosting is on: moved first (fetched once, not 3 times by Buffer)
-        move = bool(chans) and hosting.on_cloudinary(r.get("hosting")) and hosting.github_ready()
+        move = any(pl in chans and pl not in (r.get("published") or {}) for pl in platforms)             and hosting.on_cloudinary(r.get("hosting")) and hosting.github_ready()
         need_file = (fb_ok and "facebook" in platforms and "facebook" not in (r.get("published") or {})) \
             or not (r.get("hosting") or {}).get("url") or move
         if not dry_run and need_file:

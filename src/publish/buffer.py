@@ -219,8 +219,10 @@ def schedule_video(channel: dict, video_url: str, text: str, due: datetime, *, t
     }
     res = gql(CREATE, {"input": inp})["createPost"]
     if "post" not in res:
-        forget_channels()                       # a channel that went away: look them up again next time
-        raise BufferError(f"{service}: {res.get('message', 'createPost failed')}")
+        msg = res.get("message", "createPost failed")
+        if not is_daily_limit(msg):             # a channel that went away: look them up again next time
+            forget_channels()                   # (a "too many today" refusal says nothing about that)
+        raise BufferError(f"{service}: {msg}")
     log.info("buffer %s scheduled %s at %s", service, res["post"]["id"], res["post"]["dueAt"])
     return res["post"]
 
