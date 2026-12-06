@@ -560,12 +560,15 @@ def quran_auto(cfg, reviews: dict, today: str) -> bool:
         return False
     now = datetime.now(timezone.utc)
     delay = timedelta(hours=float(pc.get("auto_approve_hours", 2)))
+    # yesterday's too: one made late at night is only due for its check after midnight, and with
+    # "today only" it was never approved nor posted (Nov 26); approved late, it goes out first
+    since = (date.fromisoformat(today) - timedelta(days=AUTO_DAYS_BACK)).isoformat()
     rerun = False
     for p in sorted(OUTPUT.glob("*/q-*.json")) + sorted((ROOT / "queue").glob("[hk]-*.json")):   # Quran, hadith, kids
         r = read_json(p, {})
         tg = r.get("telegram") or {}
         if not tg.get("message_id") or r.get("published") or r.get("rejected") or r.get("review_required") \
-                or store.get(r["id"], reviews).get("status") or r.get("date", "") < today:
+                or store.get(r["id"], reviews).get("status") or r.get("date", "") < since:
             continue
         sent = tg.get("sent_at")
         if sent and now - datetime.fromisoformat(sent) < delay:
@@ -581,8 +584,8 @@ def quran_auto(cfg, reviews: dict, today: str) -> bool:
                 reply_markup=_kb(r["id"], store.get(r["id"], reviews).get("status")))
         except TelegramError:
             pass
-        if problem or r.get("date") == today:
-            rerun = True                # replace it / schedule today's video now
+        if problem or r.get("date", "") <= today:
+            rerun = True                # replace it / schedule it now (today's, or yesterday's late one)
     return rerun
 
 
@@ -738,6 +741,7 @@ def agent_due(cfg, reviews: dict, state: dict) -> list[dict]:
     return out
 
 
+AUTO_DAYS_BACK = 1        # Quran / hadith videos still auto-checked a day after their own date
 LOST_AFTER = timedelta(minutes=110)    # a shared video takes ~10 min, a long one on a screen ~25
 
 

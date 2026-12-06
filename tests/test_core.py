@@ -604,3 +604,20 @@ def test_no_views_means_no_tuning(tmp_path, monkeypatch):
     monkeypatch.setattr(stats, "_recent", lambda d, days: d)
     assert stats.tune({}, data) == []
     assert "reciter_weights" not in json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))
+
+
+def test_quran_made_late_at_night_is_still_auto_approved(tmp_path, monkeypatch):
+    """A video sent at 23:59 was due for its check after midnight and "today only" skipped it forever."""
+    from datetime import datetime, timedelta, timezone
+    from src.review import telegram as tg
+    monkeypatch.setattr(tg, "ROOT", tmp_path)
+    monkeypatch.setattr(tg, "OUTPUT", tmp_path / "output")
+    monkeypatch.setattr(tg, "quran_check", lambda cfg, r: None)
+    monkeypatch.setattr(tg, "api", lambda *a, **k: {})
+    monkeypatch.setattr(tg, "_caption", lambda r, rv: "")
+    monkeypatch.setattr(tg, "owner", lambda: 1)
+    sent = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    _rec(tmp_path, "output/2026-11-26/q-1.json", id="q-1", date="2026-11-26", telegram={"message_id": 1, "sent_at": sent})
+    reviews = {}
+    assert tg.quran_auto({"publishing": {}}, reviews, "2026-11-27")
+    assert reviews["q-1"]["status"] == "approved"
